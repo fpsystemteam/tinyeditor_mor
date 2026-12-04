@@ -83,6 +83,44 @@ export const UNICODE_GROUPS: UnicodeGroup[] = [
     ],
   },
   {
+    // Zestawy przeniesione z wbudowanego okna „Znak specjalny” (wtyczka charmap)
+    // – tylko te, których odpowiedników nie było wśród zestawów poniżej.
+    label: 'Znaki specjalne',
+    blocks: [
+      {
+        id: 'special-currency',
+        label: 'Waluty',
+        curated: true,
+        ranges: [
+          ...single(0x0024, 0x00a2, 0x20ac, 0x00a3, 0x00a5, 0x00a4),
+          [0x20a0, 0x20bd],
+          ...single(0x5186, 0x5143, 0x5713, 0x5706),
+        ],
+      },
+      {
+        id: 'special-text',
+        label: 'Tekst (©, ®, ™, §, ¶…)',
+        curated: true,
+        ranges: single(
+          0x00a9, 0x00ae, 0x2122, 0x2030, 0x00b5, 0x00b7, 0x2022, 0x2026,
+          0x2032, 0x2033, 0x00a7, 0x00b6, 0x00df
+        ),
+      },
+      {
+        id: 'special-quotations',
+        label: 'Cudzysłowy i znaki typograficzne',
+        curated: true,
+        ranges: single(
+          0x2039, 0x203a, 0x00ab, 0x00bb, 0x2018, 0x2019, 0x201c, 0x201d,
+          0x201a, 0x201e, 0x003c, 0x003e, 0x2264, 0x2265, 0x2013, 0x2014,
+          0x00af, 0x203e, 0x00a4, 0x00a6, 0x00a8, 0x00a1, 0x00bf, 0x02c6,
+          0x02dc, 0x00b0, 0x2212, 0x00b1, 0x00f7, 0x2044, 0x00d7, 0x00b9,
+          0x00b2, 0x00b3, 0x00bc, 0x00bd, 0x00be
+        ),
+      },
+    ],
+  },
+  {
     label: 'Alfabet łaciński',
     blocks: [
       block('latin-1', 'Uzupełnienie Latin-1', 0x00a0, 0x00ff),
@@ -226,6 +264,17 @@ const hex = (code: number): string =>
 
 const itemsCache = new Map<string, SymbolItem[]>();
 
+/**
+ * Angielskie nazwy znaków z wtyczki charmap (np. „copyright sign”) – używane
+ * w podpowiedziach i w wyszukiwarce. Ustawiane po inicjalizacji edytora.
+ */
+let charNames = new Map<number, string>();
+
+export const setCharNames = (names: Map<number, string>): void => {
+  charNames = names;
+  itemsCache.clear();
+};
+
 const findBlock = (id: string): UnicodeBlock | undefined => {
   for (const group of UNICODE_GROUPS) {
     const found = group.blocks.find((b) => b.id === id);
@@ -250,8 +299,9 @@ export const getSymbolItems = (blockId: string): SymbolItem[] => {
       if (NOT_DISPLAYABLE.test(char)) {
         continue;
       }
+      const name = charNames.get(code);
       items.push({
-        text: `U+${hex(code)}`,
+        text: name ? `U+${hex(code)} – ${name}` : `U+${hex(code)}`,
         value: char,
         icon: displayForm(char),
       });
@@ -301,3 +351,43 @@ export const getGroupOfBlock = (blockId: string): string =>
       UNICODE_GROUPS.findIndex((g) => g.blocks.some((b) => b.id === blockId))
     )
   );
+
+const SEARCH_LIMIT = 400;
+
+/**
+ * Wyszukiwanie we wszystkich zestawach: po samym znaku, kodzie (np. „U+00A9”,
+ * „00a9”) albo angielskiej nazwie znaku (np. „copyright”).
+ */
+export const searchSymbols = (query: string): SymbolItem[] => {
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    return [];
+  }
+  const codeQuery = q.replace(/^u\+/, '');
+  const isCode = /^[0-9a-f]{2,6}$/.test(codeQuery);
+
+  const seen = new Set<string>();
+  const results: SymbolItem[] = [];
+  for (const group of UNICODE_GROUPS) {
+    for (const b of availableBlocks(group)) {
+      for (const item of getSymbolItems(b.id)) {
+        if (seen.has(item.value)) {
+          continue;
+        }
+        const code = item.value.codePointAt(0)!;
+        const matches =
+          item.value.toLowerCase() === q ||
+          (isCode && hex(code).toLowerCase().startsWith(codeQuery)) ||
+          (q.length > 1 && !!charNames.get(code)?.toLowerCase().includes(q));
+        if (matches) {
+          seen.add(item.value);
+          results.push(item);
+          if (results.length >= SEARCH_LIMIT) {
+            return results;
+          }
+        }
+      }
+    }
+  }
+  return results;
+};

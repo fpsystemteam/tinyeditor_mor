@@ -14,7 +14,20 @@ import {
   getGroupListItems,
   getGroupOfBlock,
   getSymbolItems,
+  searchSymbols,
+  setCharNames,
 } from './unicode-blocks';
+
+const DEMO_CONTENT = `<h1>Edytor – tryb testowy</h1>
+<p>To jest <strong>przykładowa treść</strong> do podglądu edytora. Zapis nie trafia do API – po kliknięciu <em>Zapisz</em> HTML pojawi się w konsoli przeglądarki.</p>
+<h2>Lista</h2>
+<ul><li>pierwszy element</li><li>drugi element</li></ul>
+<h2>Tabela</h2>
+<table style="border-collapse: collapse; width: 100%;" border="1">
+<tbody><tr><th>Kolumna A</th><th>Kolumna B</th></tr><tr><td>1</td><td>2</td></tr></tbody>
+</table>
+<h2>Znaki specjalne</h2>
+<p>Hebrajski: שלום · Cyrylica: Привет · Łacina: ĀāĒēĪī · Matematyka: ∑ ∞ ≠ ≤</p>`;
 
 @Component({
   selector: 'app-special-description',
@@ -54,12 +67,19 @@ export class DescriptionComponent implements OnInit {
     plugins:
       'accordion advlist anchor autolink charmap code codesample directionality emoticons fullscreen help image insertdatetime link lists media nonbreaking pagebreak preview quickbars searchreplace table visualblocks visualchars wordcount',
     menubar: 'file edit view insert format tools table help',
+    // Menu „Wstaw”: zamiast wbudowanego „Znak specjalny” jest okno „Symbole”.
+    menu: {
+      insert: {
+        title: 'Insert',
+        items:
+          'image link media codesample inserttable accordion | symbols emoticons hr | pagebreak nonbreaking anchor | insertdatetime',
+      },
+    },
     promotion: false,
     toolbar_mode: 'wrap',
     toolbar: [
       'saveButton | undo redo | blocks styles | fontfamily fontsize lineheight | bold italic underline strikethrough | forecolor backcolor | superscript subscript | removeformat',
-      'alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | ltr rtl | blockquote hr pagebreak nonbreaking | link anchor image media table accordion codesample | charmap emoticons insertdatetime',
-      'searchreplace | visualblocks visualchars | code preview fullscreen | help | symbols hebrew cyryllic latin',
+      'alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | ltr rtl | blockquote hr pagebreak nonbreaking | link anchor image media table accordion codesample | symbols emoticons insertdatetime | searchreplace | code preview fullscreen',
     ],
     block_formats:
       'Akapit=p; Nagłówek 1=h1; Nagłówek 2=h2; Nagłówek 3=h3; Nagłówek 4=h4; Nagłówek 5=h5; Nagłówek 6=h6; Tekst preformatowany=pre; Blok (div)=div; Adres=address',
@@ -103,6 +123,14 @@ export class DescriptionComponent implements OnInit {
       editor.on('init', () => {
         this.editorInstance = editor;
 
+        // Nazwy znaków z wtyczki charmap trafiają do podpowiedzi i wyszukiwarki
+        // okna „Symbole” (sama wtyczka zostaje dla autouzupełniania po „:”).
+        const charMap: { characters: [number, string][] }[] =
+          (editor.plugins as any)['charmap']?.getCharMap?.() ?? [];
+        setCharNames(
+          new Map(charMap.flatMap((category) => category.characters))
+        );
+
         if (this.editorContent) {
           editor.setContent(this.editorContent);
         }
@@ -121,6 +149,7 @@ export class DescriptionComponent implements OnInit {
       });
 
       type SymbolDialogData = {
+        query: string;
         group: string;
         block: string;
         results: SymbolItem[];
@@ -138,6 +167,12 @@ export class DescriptionComponent implements OnInit {
           body: {
             type: 'panel',
             items: [
+              {
+                type: 'input',
+                name: 'query',
+                label: 'Szukaj',
+                placeholder: 'Znak, kod (np. U+00A9) lub nazwa angielska (np. copyright)',
+              },
               {
                 type: 'grid',
                 columns: 2,
@@ -163,6 +198,7 @@ export class DescriptionComponent implements OnInit {
             ],
           },
           initialData: {
+            query: '',
             group,
             block,
             results: getSymbolItems(block),
@@ -175,13 +211,19 @@ export class DescriptionComponent implements OnInit {
           ],
           onChange: (api, details) => {
             const data = api.getData();
-            if (details.name === 'group') {
+            if (details.name === 'query') {
+              api.setData({
+                results: data.query.trim()
+                  ? searchSymbols(data.query)
+                  : getSymbolItems(data.block),
+              });
+            } else if (details.name === 'group') {
               // Lista zestawów zależy od kategorii – okno jest przebudowywane.
               const firstBlock = getBlockListItems(data.group)[0].value;
               api.redial(symbolDialogSpec(firstBlock));
               api.focus('block');
             } else if (details.name === 'block') {
-              api.setData({ results: getSymbolItems(data.block) });
+              api.setData({ query: '', results: getSymbolItems(data.block) });
             }
           },
           // Okno zostaje otwarte, żeby można było wstawić kilka znaków pod rząd.
@@ -205,26 +247,27 @@ export class DescriptionComponent implements OnInit {
         },
       });
 
-      editor.ui.registry.addButton('symbols', {
+      // Własna ikona odróżniająca „Symbole” (alfabety i zestawy Unicode)
+      // od wbudowanej mapy znaków specjalnych (ikona Ω).
+      editor.ui.registry.addIcon(
+        'unicode-sets',
+        '<svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">' +
+          '<text x="1" y="17" font-family="Georgia, Times New Roman, serif" font-size="14" font-style="italic">α</text>' +
+          '<text x="11" y="17" font-family="Georgia, Times New Roman, serif" font-size="14">∑</text>' +
+          '</svg>'
+      );
+
+      editor.ui.registry.addMenuItem('symbols', {
         text: 'Symbole',
-        icon: 'insert-character',
-        tooltip: 'Wstaw znak specjalny',
+        icon: 'unicode-sets',
         onAction: () => openSymbolDialog(),
       });
 
-      editor.ui.registry.addButton('hebrew', {
-        text: 'Znaki hebrajskie',
-        onAction: () => openSymbolDialog('hebrew'),
-      });
-
-      editor.ui.registry.addButton('cyryllic', {
-        text: 'Znaki cyrylicy',
-        onAction: () => openSymbolDialog('cyrillic'),
-      });
-
-      editor.ui.registry.addButton('latin', {
-        text: 'Znaki łacińskie',
-        onAction: () => openSymbolDialog('latin-ext-a'),
+      editor.ui.registry.addButton('symbols', {
+        text: 'Symbole',
+        icon: 'unicode-sets',
+        tooltip: 'Wstaw znak specjalny',
+        onAction: () => openSymbolDialog(),
       });
     },
   };
@@ -236,7 +279,18 @@ export class DescriptionComponent implements OnInit {
     private router: Router
   ) {}
 
+  /** Tryb testowy (trasa /editor-test): bez API, przykładowa treść. */
+  demoMode = false;
+
   ngOnInit() {
+    this.demoMode = !!this.route.snapshot.data['demo'];
+    if (this.demoMode) {
+      this.editorContent = DEMO_CONTENT;
+      this._descriptionContentSvc.setContent(this.editorContent);
+      this.loadDescData = false;
+      return;
+    }
+
     this.apiUrlBase64 = this.route.snapshot.paramMap.get('apiurl') || '';
     this.route.queryParams.subscribe((params) => {
       this.apiUrl = Buffer.from(this.apiUrlBase64, 'base64').toString('utf-8');
@@ -321,6 +375,22 @@ export class DescriptionComponent implements OnInit {
   }
 
   saveHtmlContent(): void {
+    if (this.demoMode) {
+      this.editorContent = this.editorInstance.getContent();
+      this._descriptionContentSvc.setContent(this.editorContent);
+      console.log(
+        '[editor-test] Treść do zapisu:',
+        this._descriptionContentSvc.getModifiedHtmlContent()
+      );
+      this.markContentSaved();
+      this._snackBar.open('Tryb testowy – treść wypisana w konsoli', 'OK', {
+        duration: 2000,
+        horizontalPosition: 'center',
+        verticalPosition: 'top',
+      });
+      return;
+    }
+
     const fileUrl = `${this.apiUrl}/mapi/v1/objects/${this.recordId}/saveDescriptionFileById`;
     this.editorContent = this.editorInstance.getContent();
     this._descriptionContentSvc.setContent(this.editorContent);
