@@ -1,0 +1,35 @@
+<div class="tab-content-wrapper">
+  <section class="mid-section">
+    <section class="details-section">
+      <div class="section-header">
+        <span class="semibold-sm dark"></span>
+      </div>
+      <div class="section-content">
+        @if(loadDescData){
+        <div
+          class="flex w-100 h-100 al-it-center ju-co-center"
+          style="height: 520px"
+        ></div>
+        } @else {
+        <editor
+          id="specDescEditor"
+          [(ngModel)]="editorContent"
+          [init]="editorConfig"
+        ></editor>
+        <div class="save-row">
+          <button
+            class="save-button"
+            mat-stroked-button
+            (click)="saveHtmlContent()"
+          >
+            Zapisz
+          </button>
+          @if (hasUnsavedChanges) {
+          <span class="unsaved-info">Niezapisane zmiany</span>
+          }
+        </div>
+        }
+      </div>
+    </section>
+  </section>
+</div>

@@ -1,0 +1,44 @@
+$accentColor: #1983b4;
+$accentNewColor: #1983b4;
+$accentNewHover: #1983b414;
+$accentNewSelect: #1983b43d;
+$secondaryColor: #ffffff;
+$bgLightColor: #1983b414;
+
+$mainText: #2d2f34;
+$secondaryText: #707070;
+
+$grey-500: #b8b8b8;
+$grey-400: #c7c7c7;
+$grey-300: #e3e3e3;
+$grey-200: #f5f5f5;
+$grey-100: #fefbff;
+$red: #ec5b5b;
+$green: #49d256;
+$orange: #d48a00;
+
+$outlineColor: #79747e;
+$materialLight: #1983b408;
+
+$table-header-row: #e8e8e8;
+// Dimensions
+$desktopRes: 1050px;
+
+$header-h: 45px;
+// $header-h: 68px;
+$side-nav-w: 0px;
+// $side-nav-w: 86px;
+$fontFamily: muli, sans-serif;
+
+$shadow-key-umbra-opacity: 0.2 !default;
+$shadow-key-penumbra-opacity: 0.14 !default;
+$shadow-ambient-shadow-opacity: 0.12 !default;
+
+$grid-breakpoints: (
+  xs: 0,
+  sm: 576px,
+  md: 768px,
+  lg: 992px,
+  xl: 1200px,
+  xxl: 1400px,
+) !default;
